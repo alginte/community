@@ -8,7 +8,9 @@ showing real lag — so every screen has something to look at. The `orders` topi
 holds real Avro records framed against the registered `orders-value` subject,
 and a Kafka Streams topology (`orders` → order total → big orders →
 `orders-enriched`) is deployed through Alginte's own API on startup — open the
-Streams area to see it running, with per-node throughput on the canvas.
+Streams area to see it running, with per-node throughput on the canvas. `orders-large`
+holds 50,000 orders of the same shape, from a fixed seed, for questions too big
+to answer by reading every record, such as a SQL count over the whole topic.
 
 It is also the product's isolated mode. The stack is yours alone and leaves
 nothing behind, so a stream can be designed, deployed and run wrong here at no

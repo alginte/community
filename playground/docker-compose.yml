@@ -10,7 +10,9 @@
 # framed against the registered `orders-value` subject, and the blog post's
 # topology (orders -> order total -> big orders -> orders-enriched) is deployed
 # through Alginte's own API on startup -- the post's clips can be taken apart
-# here, node by node. The `text-lines` topic is seeded as input for building
+# here, node by node. `orders-large` holds 50,000 orders of the same shape,
+# from a fixed seed, for questions too big to answer by reading every record
+# (SQL's range note, a count instead of a read). The `text-lines` topic is seeded as input for building
 # your first Streams topology by hand (the word-count walkthrough in the docs:
 # https://docs.alginte.com/streams/building).
 #
@@ -197,6 +199,8 @@ services:
       # deterministic, and the topology preview's real-record sample is the
       # same ord-1010 the blog post narrates.
       kafka-topics --bootstrap-server broker:29092 --create --if-not-exists --topic orders --replication-factor 1 --partitions 1
+      # `orders-large`: the same Order shape, 50,000 records, filled by avro-seed.
+      kafka-topics --bootstrap-server broker:29092 --create --if-not-exists --topic orders-large --replication-factor 1 --partitions 1
       for t in orders-enriched orders-decided payments customers customer-tiers text-lines word-counts demo-input demo-output; do
         kafka-topics --bootstrap-server broker:29092 --create --if-not-exists --topic $$t --replication-factor 1 --partitions 3
       done
@@ -316,6 +320,49 @@ services:
       {\"orderId\":\"ord-1010\",\"customerId\":\"c-6650\",\"item\":\"Kettle\",\"quantity\":3,\"priceEur\":17.0}
       EOF
       echo 'Avro orders seeded.'
+
+      # `orders-large`: 50,000 orders of the same shape, one partition, null keys,
+      # so a question about all of them cannot be answered by reading them one by
+      # one, and a sum over the default last 1,000 is not the topic's answer. The
+      # generator is deterministic (a fixed-seed LCG, no random module), so every
+      # playground holds the same records and the same totals: 300 customers,
+      # skewed so a few buy most; the five customer-tiers customers are among
+      # them. Registered under its own subject, which carries the same schema id.
+      echo 'Registering orders-large-value (Avro, the orders schema)'
+      post http://schema-registry:8081/subjects/orders-large-value/versions /tmp/orders-schema.json && echo ' <- orders-large-value registered'
+      echo 'Seeding orders-large (50,000 Avro orders)'
+      python3 - <<'EOF' | kafka-avro-console-producer --bootstrap-server broker:29092 --topic orders-large --property schema.registry.url=http://schema-registry:8081 --property value.schema.id=$$SCHEMA_ID
+      import json
+      N = 50000
+      state = 20261204
+      def nxt():
+          global state
+          state = (state * 6364136223846793005 + 1442695040888963407) % 18446744073709551616
+          return (state >> 11) / 9007199254740992.0
+      items = [('Filter Pack', 4.5, 30), ('Cleaning Kit', 9.75, 20), ('Tamper', 12.5, 15),
+               ('Milk Jug', 18.0, 15), ('Scale', 34.0, 10), ('Kettle', 59.99, 8),
+               ('Grinder', 89.0, 5), ('Espresso Machine', 249.9, 2), ('Server', 320.0, 1)]
+      weight = sum(w for _, _, w in items)
+      customers = ['c-1001', 'c-2417', 'c-6650', 'c-3305', 'c-8802']
+      i = 1
+      while len(customers) < 300:
+          c = 'c-%04d' % (1000 + (i * 2917) % 9000)
+          if c not in customers:
+              customers.append(c)
+          i += 1
+      for n in range(N):
+          who = customers[int(len(customers) * nxt() ** 1.6)]
+          pick = nxt() * weight
+          for item, price, w in items:
+              pick -= w
+              if pick < 0:
+                  break
+          q = nxt()
+          quantity = 1 if price > 50 else 1 + int(q * 5)
+          print(json.dumps({'orderId': 'ord-%d' % (200001 + n), 'customerId': who, 'item': item,
+                            'quantity': quantity, 'priceEur': price}))
+      EOF
+      echo 'orders-large seeded.'
       "
 
   bring-your-own:
