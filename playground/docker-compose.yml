@@ -32,7 +32,7 @@
 #   - Every image is a variable with its default in this file, the way the port
 #     is (ALGINTE_PORT); nothing needs a .env:
 #       ALGINTE_IMAGE      alginte/alginte:latest   the console
-#       CONFLUENT_VERSION  8.4.0                    cp-kafka and cp-schema-registry, broker and seeds
+#       CONFLUENT_VERSION  8.4.1                    cp-kafka and cp-schema-registry, broker and seeds
 #       CURL_VERSION       8.10.1                   the stream seed's curl image
 #       PYTHON_VERSION     3.13-alpine              the stand-in service's image
 #   - No Kafka Connect / ksqlDB: their URL props stay empty, so the UI hides
@@ -67,7 +67,7 @@
 services:
 
   broker:
-    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-8.4.0}
+    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-8.4.1}
     hostname: broker
     restart: unless-stopped
     environment:
@@ -94,7 +94,7 @@ services:
       retries: 20
 
   schema-registry:
-    image: confluentinc/cp-schema-registry:${CONFLUENT_VERSION:-8.4.0}
+    image: confluentinc/cp-schema-registry:${CONFLUENT_VERSION:-8.4.1}
     hostname: schema-registry
     restart: unless-stopped
     depends_on:
@@ -137,7 +137,7 @@ services:
       ALGINTE_SERVICES_SEVERITY_KIND: http-json
       ALGINTE_SERVICES_SEVERITY_BASEURL: http://stub-service:8080
       ALGINTE_SERVICES_SEVERITY_TIMEOUT: 2s
-      ALGINTE_SERVICES_SEVERITY_ANSWEREXAMPLE: '{"answers":{"severity":{"type":"choice","choice":"high","confidence":0.8}}}'
+      ALGINTE_SERVICES_SEVERITY_RESPONSEEXAMPLE: '{"answers":{"severity":{"type":"choice","choice":"high","confidence":0.8}}}'
       # SQL over topics (0.16.0) reads files from this one folder only, the
       # read-only mount below. A console older than 0.16.0 ignores it.
       ALGINTE_SQL_ALLOWEDDIRECTORY: /data
@@ -187,7 +187,7 @@ services:
     # screens. The `orders` topic itself is seeded by avro-seed below --
     # real Avro records against the registered subject, matching the blog
     # post's clips.
-    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-8.4.0}
+    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-8.4.1}
     depends_on:
       broker:
         condition: service_healthy
@@ -273,7 +273,7 @@ services:
     # deterministically, so the Offsets screen (and Alter Offset, enabled only
     # for Empty groups) has something real to show. ord-1010 lands LAST: it is
     # the newest record, the one the preview samples (Kettle, 3 x 17.0 = 51).
-    image: confluentinc/cp-schema-registry:${CONFLUENT_VERSION:-8.4.0}
+    image: confluentinc/cp-schema-registry:${CONFLUENT_VERSION:-8.4.1}
     depends_on:
       broker:
         condition: service_healthy
@@ -376,7 +376,7 @@ services:
     # nothing and succeeds. Keys are strings; a line `key|{...}` is keyed, a
     # line `{...}` has a null key. Schema references are not resolved:
     # register referenced subjects first by naming them so they sort first.
-    image: confluentinc/cp-schema-registry:${CONFLUENT_VERSION:-8.4.0}
+    image: confluentinc/cp-schema-registry:${CONFLUENT_VERSION:-8.4.1}
     depends_on:
       broker:
         condition: service_healthy
@@ -568,7 +568,7 @@ services:
     # customers of customer-tiers, status 6 PAID : 3 PENDING : 1 CANCELLED.
     # If the producer dies the loop's next write fails, the container exits and
     # the restart policy brings it back.
-    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-8.4.0}
+    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-8.4.1}
     restart: unless-stopped
     depends_on:
       seed:
