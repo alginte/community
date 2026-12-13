@@ -47,6 +47,10 @@ own Kafka Streams topology — follow the
 [Streams builder walkthrough](https://docs.alginte.com/streams/building) to
 build word-count on the canvas and watch `word-counts` fill up.
 
+For a stream that keeps moving, `orders-live-json` takes one new plain-JSON order
+a second while the playground runs (keyed `ord-<n>`, with customer, product,
+region, amount and status). It starts empty at every `up`.
+
 ## Ask a service about each record
 
 From Alginte 0.14.0 the playground's console declares a stand-in service, `severity`, for the

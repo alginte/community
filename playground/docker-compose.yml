@@ -15,6 +15,8 @@
 # (SQL's range note, a count instead of a read). The `text-lines` topic is seeded as input for building
 # your first Streams topology by hand (the word-count walkthrough in the docs:
 # https://docs.alginte.com/streams/building).
+# `orders-live-json` takes one new plain-JSON order a second while the playground
+# runs, the input of the Kafka Streams tutorials.
 #
 # This is the product's isolated mode, whether or not you have a cluster: the
 # stack is yours alone and leaves nothing behind, so a stream can be designed,
@@ -550,3 +552,48 @@ services:
       EOF
       curl -sf -X POST http://alginte:8888/api/kafka-streams/create-stream-from-react-flow -H 'Content-Type: application/json' --data-binary @/tmp/revenue.json >/dev/null && echo ' <- orderRevenue deployed'
       "
+
+  orders-live:
+    # A live order stream for the tutorials: one plain-JSON order a second into
+    # orders-live-json, stamped with the current time (the producer's CreateTime),
+    # from the first `up` on, a few seconds after the broker is healthy. Since
+    # `down` keeps nothing, each `up` starts the topic from empty. The demo
+    # overlay runs the same block. The Avro `orders` topic stays untouched: the
+    # docs rely on its fixed state.
+    # It also creates the tutorials' three output topics, so a clip can pick them
+    # from the sink's list; Kafka Streams creates its own internal topics.
+    # Keys never repeat across restarts: the counter starts at the seconds since
+    # 2026-12-01 and grows by at most one a second (the loop sleeps 1 s).
+    # Vocabulary kept small so counts read on screen: 4 products, 3 regions, the
+    # customers of customer-tiers, status 6 PAID : 3 PENDING : 1 CANCELLED.
+    # If the producer dies the loop's next write fails, the container exits and
+    # the restart policy brings it back.
+    image: confluentinc/cp-kafka:${CONFLUENT_VERSION:-8.4.0}
+    restart: unless-stopped
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    entrypoint: [ '/bin/bash', '-c' ]
+    command:
+      - |
+        for t in orders-live-json orders-paid orders-per-product orders-per-region-per-minute; do
+          kafka-topics --bootstrap-server broker:29092 --create --if-not-exists --topic $$t --replication-factor 1 --partitions 1
+        done
+        products=(keyboard monitor headset webcam)
+        cents=(4990 18900 7950 5990)
+        regions=(EU US APAC)
+        customers=(c-1001 c-2417 c-6650 c-3305 c-8802)
+        n=$$(( $$(date +%s) - 1796083200 ))
+        echo "orders-live: one order a second into orders-live-json, from ord-$$n"
+        while true; do
+          p=$$(( RANDOM % 4 ))
+          amount=$$(( cents[p] * (1 + RANDOM % 3) ))
+          r=$$(( RANDOM % 10 ))
+          if (( r < 6 )); then status=PAID; elif (( r < 9 )); then status=PENDING; else status=CANCELLED; fi
+          printf 'ord-%d|{"orderId":"ord-%d","customer":"%s","product":"%s","region":"%s","amount":%d.%02d,"status":"%s"}\n' \
+            "$$n" "$$n" "$${customers[RANDOM % 5]}" "$${products[p]}" "$${regions[RANDOM % 3]}" \
+            $$(( amount / 100 )) $$(( amount % 100 )) "$$status"
+          n=$$(( n + 1 ))
+          sleep 1
+        done | kafka-console-producer --bootstrap-server broker:29092 --topic orders-live-json \
+          --reader-property parse.key=true --reader-property key.separator='|' --command-property linger.ms=0
